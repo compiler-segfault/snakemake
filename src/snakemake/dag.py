@@ -2076,7 +2076,7 @@ class DAG(DAGExecutorInterface, DAGReportInterface, DAGSchedulerInterface):
                     group = candidate_groups.pop()
                 else:
                     # generate a random unique group name
-                    group = CandidateGroup()  # str(uuid.uuid4())
+                    group = CandidateGroup()
 
                 # Assign the pipe group to all involved jobs.
                 job.pipe_group = group
@@ -2096,12 +2096,12 @@ class DAG(DAGExecutorInterface, DAGReportInterface, DAGSchedulerInterface):
                     j.group = ugroup
                     visited.add(j)
 
-        # convert candidate groups to plain string IDs
+        # Resolve merged groups once all pipe and service connections are known.
         for job in visited:
-            # Set the group every job with an assigned pipe_group but no user-defined
-            # group to the pipe_group
-            if job.pipe_group and job.group is None:
-                job.group = job.pipe_group.id
+            if job.pipe_group is not None:
+                job.pipe_group = job.pipe_group.root()
+                if job.group is None:
+                    job.group = job.pipe_group.id
 
     def _ready(self, job):
         """Return whether the given job is ready to execute."""
@@ -3392,17 +3392,23 @@ class DAG(DAGExecutorInterface, DAGReportInterface, DAGSchedulerInterface):
 class CandidateGroup:
     def __init__(self):
         self.id = str(uuid.uuid4())
+        self._parent = self
+        self._size = 1
 
-    def __eq__(self, other):
-        if isinstance(other, CandidateGroup):
-            return self.id == other.id
-        return False
-
-    def __hash__(self):
-        return hash(self.id)
+    def root(self):
+        group = self
+        while group._parent is not group:
+            group = group._parent
+        return group
 
     def merge(self, other):
-        self.id = other.id
+        left, right = self.root(), other.root()
+        if left is right:
+            return
+        if left._size < right._size:
+            left, right = right, left
+        right._parent = left
+        left._size += right._size
 
 
 class DAGProcessorBase:

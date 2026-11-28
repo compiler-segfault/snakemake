@@ -1737,6 +1737,32 @@ def test_pipes_multiple():
     run(dpath("test_pipes_multiple"), cores=5)
 
 
+@skip_on_windows
+def test_pipes_converging_chains(tmp_path):
+    snakefile = dpath("test_pipes_converging_chains/Snakefile").resolve()
+    cmd = [
+        sys.executable,
+        "-m",
+        "snakemake",
+        "--snakefile",
+        str(snakefile),
+        "--cores",
+        "41",
+    ]
+    plan = sp.run(
+        [*cmd, "--dry-run"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    groups = re.findall(r"(?im)^(?:\[[^\n]+\] )?group job ", plan.stdout + plan.stderr)
+    assert len(groups) == 1
+
+    sp.run(cmd, cwd=tmp_path, check=True, timeout=30)
+    assert (tmp_path / "out").read_text() == "test\n" * 20
+
+
 def test_pipes_fail():
     run(dpath("test_pipes_fail"), shouldfail=True)
 
